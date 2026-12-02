@@ -9,7 +9,7 @@ DATA_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data")
 
 """
 ==============================================================================
-  Detroit parcels (and building permits) from the City's ArcGIS FeatureServer
+Detroit parcels (and building permits) from the City's ArcGIS FeatureServer
 
 # GeoDF containing shapes
 parcels = get("parcels")     
