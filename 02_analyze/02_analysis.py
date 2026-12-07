@@ -130,13 +130,14 @@ def a1_types(dev):
              .sort_values("sites", ascending=False).reset_index())
     table.to_csv(TABLES / "a1_types.csv", index=False)
 
-    fig, axes = plt.subplots(1, 2, figsize=(11, 4), sharey=True)
+    # Same size as the A1 map (6 x 8 in): sites on top, units below
+    fig, axes = plt.subplots(2, 1, figsize=(6, 8))
     colors = table["dev_type"].map(TYPE_COLORS)
     for ax, column, label in zip(axes, ["sites", "units"], ["Number of sites", "Number of housing units"]):
         ax.barh(table["dev_type"], table[column], color=colors)
         ax.set_title(f"{label} by development type")
         ax.set_xlabel(label)
-    axes[0].invert_yaxis()
+        ax.invert_yaxis()
     save_chart(fig, "a1_types.png")
     return table
 
@@ -235,9 +236,9 @@ def a4_who(dev, developers):
     summary.to_csv(TABLES / "a4_summary.csv", header=["value"])
     developers.head(25).to_csv(TABLES / "a4_top_developers.csv", index=False)
 
-    # Cross-tab heat map: rows = project size, columns = developer size
+    # Cross-tab heat map: rows = project size (1 unit at the bottom), columns = developer size
     fig, ax = plt.subplots(figsize=(10, 4.5))
-    image = ax.imshow(sites.to_numpy(), cmap=TEAL_RAMP)
+    image = ax.imshow(sites.to_numpy(), cmap=TEAL_RAMP, origin="lower")
     ax.set_xticks(range(len(firm_order)), [c.replace(" ", "\n", 1) for c in firm_order], fontsize=9)
     ax.set_yticks(range(len(SCALE_LABELS)), SCALE_LABELS)
     ax.grid(False)
