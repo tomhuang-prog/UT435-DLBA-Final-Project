@@ -1,0 +1,13 @@
+# Raw and intermediate data: DLBA files (shared with the class only, include
+# individuals' names) and API downloads (parcels file is ~170 MB; GitHub's limit is 100 MB)
+data/raw/
+data/clean/
+
+# Python environments and caches
+.venv/
+*venv/
+__pycache__/
+
+# Editor and macOS files
+.vscode/
+.DS_Store

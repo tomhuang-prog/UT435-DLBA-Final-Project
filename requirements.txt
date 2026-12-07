@@ -1,0 +1,13 @@
+# Install into any Python 3.10+ environment:
+#   pip install -r requirements.txt
+pandas
+numpy
+geopandas
+pyogrio
+shapely
+requests
+openpyxl
+matplotlib
+matplotlib-scalebar
+folium
+pygris
