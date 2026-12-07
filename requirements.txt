@@ -1,5 +1,3 @@
-# Install into any Python 3.10+ environment:
-#   pip install -r requirements.txt
 pandas
 numpy
 geopandas

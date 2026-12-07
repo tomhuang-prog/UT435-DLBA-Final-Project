@@ -1,5 +1,5 @@
-# Raw and intermediate data: DLBA files (shared with the class only, include
-# individuals' names) and API downloads (parcels file is ~170 MB; GitHub's limit is 100 MB)
+# Raw and intermediate data: the DLBA files contain private names, and the
+# parcel download is larger than GitHub's 100 MB file limit
 data/raw/
 data/clean/
 

@@ -7,14 +7,13 @@ import requests
 
 
 """
-01a_city_api.py: City of Detroit open data (ArcGIS FeatureServer API)
+01a_city_api.py: get the City of Detroit data
 
-Run:     python 01_cleaning/01a_city_api.py      (from any folder)
-Needs:   internet access; nothing else
-Output:  data/raw/     raw API downloads, reused on later runs (delete one to re-download it)
-         data/clean/   permits_new.csv        one row per "New" building permit
-                       parcels_points.gpkg    one point per parcel (centroid) with owner + location fields
-                       sales.csv              property sales on permit parcels (grantee = buyer)
+Pipeline:  [01a city data] -> 01b DLBA data -> 01c join -> 02 analysis -> 03 maps
+
+Downloads new-construction building permits, parcels, and property sales from
+the city's open-data API (raw copies in data/raw/) and saves cleaned versions
+to data/clean/.
 
 Sections:
     1. Paths and API endpoints
@@ -23,9 +22,6 @@ Sections:
     4. Dataset definitions
     5. Property sales for permit parcels
     6. Run: download, clean, save
-
-Owner and buyer names stay in data/raw and data/clean, which are git-ignored.
-Only organization names are published later (see 01c_join.py).
 """
 
 
@@ -33,19 +29,19 @@ Only organization names are published later (see 01c_join.py).
 # 1. Paths and API endpoints
 # --------------------------------------------------------------------------
 
-# Project root is one folder above this file, so the script runs from anywhere
+# Project root (one folder above this file)
 ROOT = Path(__file__).resolve().parents[1]
 RAW = ROOT / "data" / "raw"
 CLEAN = ROOT / "data" / "clean"
 
-# Base layer URLs. Query endpoints are built from these:
+# Base layer URLs:
 #   attributes only: {url}/query?where=...&outFields=...&f=json
 #   with shapes:     {url}/query?where=...&outFields=...&f=geojson
+
 ARCGIS = "https://services2.arcgis.com/qvkbeam7Wirps6zC/arcgis/rest/services/"
 PARCELS_URL = ARCGIS + "parcel_file_current/FeatureServer/0"
 PERMITS_URL = ARCGIS + "bseed_building_permits/FeatureServer/0"
 SALES_URL = ARCGIS + "assessor_property_sales_view/FeatureServer/0"
-
 
 # --------------------------------------------------------------------------
 # 2. Download helpers (paging + saved copies)
@@ -53,8 +49,8 @@ SALES_URL = ARCGIS + "assessor_property_sales_view/FeatureServer/0"
 
 # The following paging section was written with AI assistance to reduce load
 # time and complexity during API calls. All layers cap requests at 1000 rows.
-PAGE_SIZE = 1000
 
+PAGE_SIZE = 1000
 
 def fetch_page(query, params):
     """One API request, retried up to 3 times.
@@ -68,7 +64,6 @@ def fetch_page(query, params):
             if attempt == 2:
                 raise
             time.sleep(5)
-
 
 def download(url, fields=None, geometry=True, where="1=1"):
     """Download every row of an ArcGIS FeatureServer layer, page by page."""
@@ -101,7 +96,6 @@ def download(url, fields=None, geometry=True, where="1=1"):
     if geometry:
         return gpd.GeoDataFrame.from_features(features, crs=4326)
     return pd.DataFrame([f["attributes"] for f in features])
-
 
 def get(name, refresh=False):
     """Return a cleaned dataset, using the saved raw copy when there is one."""
@@ -144,7 +138,6 @@ def get(name, refresh=False):
 
     return df
 
-
 # --------------------------------------------------------------------------
 # 3. Cleaning helpers
 # --------------------------------------------------------------------------
@@ -158,19 +151,16 @@ ORG_PATTERN = (r"\b(?:LLC|L L C|INC|CORP|CORPORATION|CO|COMPANY|LP|LLP|LTD|LIMIT
                r"STATE OF|COUNTY|AUTHORITY|LAND BANK|UNIVERSITY|HOSPITAL|"
                r"HEALTH|SERVICES|SOLUTIONS|NETWORK)\b")
 
-
 def is_org(names):
     """True when a name looks like an organization (LLC, Inc., CDC, ...)."""
     cleaned = names.fillna("").str.upper().str.replace(r"[^A-Z0-9 ]", " ", regex=True)
     return cleaned.str.contains(ORG_PATTERN, regex=True)
-
 
 def to_dates(s):
     """ArcGIS dates come as epoch milliseconds or as 'YYYY-MM-DD' text."""
     if pd.api.types.is_numeric_dtype(s):
         return pd.to_datetime(s, unit="ms", errors="coerce")
     return pd.to_datetime(s, errors="coerce")
-
 
 def clean_parcels(df):
     df["parcel_id_clean"] = df["parcel_id"].str.rstrip(".")
@@ -181,8 +171,7 @@ def clean_parcels(df):
     # Sales of $0-$1000 are usually transfers, not market sales
     df["is_market_sale"] = df["amt_sale_price"] > 1000
 
-    # Owner type flags. The owner name itself is kept here (git-ignored folder)
-    # and is only published for organizations in 01c_join.py
+    # Owner type flags
     owner = df["taxpayer_1"].fillna("").str.upper()
     df["owner_is_dlba"] = owner.str.contains("DETROIT LAND BANK")
     df["owner_is_org"] = is_org(df["taxpayer_1"])
@@ -190,7 +179,6 @@ def clean_parcels(df):
     # Lot area in square metres (UTM zone 17N)
     df["area_m2"] = df.to_crs(26917).area.round(1)
     return df
-
 
 def clean_permits(df):
     df["parcel_id_clean"] = df["parcel_id"].str.rstrip(".")
@@ -202,13 +190,11 @@ def clean_permits(df):
         df[c] = df[c].astype("string").str.upper().map(yes_no)
     return df
 
-
 def clean_sales(df):
     df["parcel_id_clean"] = df["parcel_id"].str.rstrip(".")
     df["sale_date"] = to_dates(df["sale_date"])
     df["grantee_is_org"] = is_org(df["grantee"])
     return df
-
 
 # --------------------------------------------------------------------------
 # 4. Dataset definitions
@@ -235,9 +221,7 @@ DATASETS = {
         ],
     },
 
-    # BSEED building permits, new construction only (about 1,100 rows).
-    # Kept as a table: points are built from latitude/longitude in 01c,
-    # with the parcel centroid as a fallback when coordinates are missing.
+    # BSEED building permits, new construction only (about 1,100 rows)
     "permits_new": {
         "url": PERMITS_URL,
         "where": "permit_type = 'New'",
@@ -260,14 +244,12 @@ DATASETS = {
 SALES_FIELDS = ["sale_id", "parcel_id", "sale_date", "amt_sale_price", "grantor",
                 "grantee", "term_of_sale", "sale_instrument", "is_multi_parcel_sale"]
 
-
 # --------------------------------------------------------------------------
 # 5. Property sales for permit parcels
 # --------------------------------------------------------------------------
 
-# The full sales table has 546k rows. Only sales on parcels that received a
-# new-construction permit are needed to find each site's buyer (developer),
-# so parcels are requested 100 at a time.
+# Sales on permit parcels only (the full table has 546k rows), 100 parcels per request
+
 def get_sales(parcel_ids, refresh=False):
     path = RAW / "sales.csv"
     if path.exists() and not refresh:
@@ -292,7 +274,6 @@ def get_sales(parcel_ids, refresh=False):
     for c in ["grantor", "grantee"]:
         df[c] = df[c].astype("string").str.strip().replace("", pd.NA)
     return clean_sales(df)
-
 
 # --------------------------------------------------------------------------
 # 6. Run: download, clean, save
