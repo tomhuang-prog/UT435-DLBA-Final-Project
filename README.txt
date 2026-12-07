@@ -73,8 +73,6 @@ docs/index.html is the web map that GitHub Pages publishes.
 
 data/raw/ and data/clean/ hold downloads and intermediate files. They are left out of the repository because the parcel file is larger than GitHub allows and the DLBA files contain private names.
 
-CODE_GUIDE.md describes each script and function in more detail.
-
 
 ## Results at a glance
 
