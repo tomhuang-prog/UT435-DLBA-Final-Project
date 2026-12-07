@@ -4,6 +4,8 @@ import geopandas as gpd
 import matplotlib.pyplot as plt
 import numpy as np
 import pygris
+from matplotlib import font_manager
+from matplotlib.colors import LinearSegmentedColormap
 from matplotlib_scalebar.scalebar import ScaleBar
 
 """
@@ -35,10 +37,20 @@ FIGURES = ROOT / "outputs" / "figures"
 # Michigan South State Plane (feet)
 CRS = 2253
 
-# Same colors as the web map
-TYPE_COLORS = {"Single-family": "#257de0", "Townhouse": "#f47230", "Two-family": "#00b894",
-               "Multifamily": "#f2a600", "Mixed-use": "#ee7fac", "Not known yet": "#9c9c9c"}
-STATUS_COLORS = {"Completed": "#257de0", "Permitted": "#f47230", "Pipeline": "#00b894"}
+# Colors from the DLBA logo (blue, green) and the City of Detroit brand (teals, charcoal),
+# same as the charts and the web map
+DLBA_BLUE, DLBA_GREEN = "#1e9bd7", "#7ab833"
+DETROIT_TEAL, DETROIT_MINT, CHARCOAL = "#0b5d52", "#a8dcc6", "#2e3134"
+TYPE_COLORS = {"Single-family": DLBA_BLUE, "Townhouse": DLBA_GREEN, "Two-family": "#9b4fb0",
+               "Multifamily": DETROIT_TEAL, "Mixed-use": DETROIT_MINT, "Not known yet": "#b5b8ba"}
+STATUS_COLORS = {"Completed": DETROIT_TEAL, "Permitted": DLBA_BLUE, "Pipeline": DLBA_GREEN}
+TEAL_RAMP = LinearSegmentedColormap.from_list(
+    "detroit_teal", ["#eef8f4", "#a8dcc6", "#3fb39b", "#13806f", "#0b5d52", "#062b26"])
+
+# Noto Sans JP from assets/fonts (same design as Noto Sans CJK JP); default font if missing
+for path in (ROOT / "assets" / "fonts").glob("*.otf"):
+    font_manager.fontManager.addfont(str(path))
+plt.rcParams.update({"font.family": ["Noto Sans JP", "DejaVu Sans"], "text.color": CHARCOAL})
 
 def detroit_boundary():
     """Detroit city outline from the Census (pygris)."""
@@ -55,12 +67,12 @@ def add_map_furniture(ax, title):
 
     # Scale bar: 1 map unit = 1 US survey foot in EPSG:2253, drawn as 2 miles
     ax.add_artist(ScaleBar(1, units="ft", dimension="imperial-length", location="lower left",
-                           fixed_value=2, fixed_units="mi", frameon=False))
+                           fixed_value=2, fixed_units="mi", frameon=False, color=CHARCOAL))
 
     # North arrow
     ax.annotate("N", xy=(0.95, 0.93), xytext=(0.95, 0.83), xycoords="axes fraction",
                 ha="center", fontsize=12, weight="bold",
-                arrowprops=dict(facecolor="black", width=4, headwidth=12))
+                arrowprops=dict(facecolor=CHARCOAL, width=4, headwidth=12))
 
     # Data credit
     ax.text(0.99, 0.01, "Data: City of Detroit Open Data (2026), DLBA, U.S. Census (2023)",
@@ -81,8 +93,8 @@ def heat_map(dev, city):
     fig, ax = plt.subplots(figsize=(10, 8))
     city.plot(ax=ax, color="#f4f4f4", edgecolor="none")
     hexes = ax.hexbin(sites.geometry.x, sites.geometry.y, C=sites["units"], reduce_C_function=np.sum,
-                      gridsize=35, cmap="Blues", mincnt=1, bins="log", edgecolors="white", linewidths=0.3)
-    city.boundary.plot(ax=ax, color="#191919", linewidth=0.8)
+                      gridsize=35, cmap=TEAL_RAMP, mincnt=1, bins="log", edgecolors="white", linewidths=0.3)
+    city.boundary.plot(ax=ax, color=CHARCOAL, linewidth=0.8)
     fig.colorbar(hexes, ax=ax, label="New housing units per hexagon (log scale)", shrink=0.6)
     add_map_furniture(ax, "Where new housing units are being built in Detroit")
     save_map(fig, "map_heat_units.png")
@@ -94,16 +106,18 @@ def heat_map(dev, city):
 def point_map(dev, city, column, colors, title, file_name):
     """Dots colored by a category; dot size grows with the number of units."""
     fig, ax = plt.subplots(figsize=(10, 8))
-    city.plot(ax=ax, color="#f4f4f4", edgecolor="#191919", linewidth=0.8)
+    city.plot(ax=ax, color="#f4f4f4", edgecolor=CHARCOAL, linewidth=0.8)
 
     # Plot bigger projects first so small ones stay visible on top
     dev = dev.sort_values("units", ascending=False, na_position="last")
     sizes = 12 + 6 * np.sqrt(dev["units"].fillna(1))
-    for label, color in colors.items():
+    # Categories listed first are drawn on top (zorder), so the many Pipeline / Not known dots stay below
+    for i, (label, color) in enumerate(colors.items()):
         rows = dev[column] == label
         if rows.any():
             ax.scatter(dev.geometry.x[rows], dev.geometry.y[rows], s=sizes[rows], color=color,
-                       edgecolor="white", linewidth=0.4, label=f"{label} ({rows.sum()})")
+                       edgecolor="white", linewidth=0.4, label=f"{label} ({rows.sum()})",
+                       zorder=10 - i)
     legend = ax.legend(title=column.replace("_", " ").capitalize() + " (number of sites)",
                        loc="lower right", bbox_to_anchor=(1, 0.06), frameon=False)
     # Same dot size for every legend entry (map dots vary with units)

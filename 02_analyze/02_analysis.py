@@ -5,6 +5,8 @@ import geopandas as gpd
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
+from matplotlib import font_manager
+from matplotlib.colors import LinearSegmentedColormap
 
 """
 02_analysis.py: answer the research question with tables and charts
@@ -47,20 +49,29 @@ NO_NAME = ["Individual owner", "Unknown"]
 
 SCALE_LABELS = ["1 unit", "2–4 units", "5–19 units", "20+ units"]
 
-# Project scale is ordered, so it gets one blue from light to dark
-SCALE_COLORS = ["#84b9f3", "#338ced", "#1b64be", "#0e3d7e"]
-BLUE, ORANGE = "#257de0", "#f47230"
-
 # DLBA's Pre-Development Areas sit in these council districts
 PREDEV_DISTRICTS = ["2", "3", "5", "6"]
 
-# Same colors as the maps
-TYPE_COLORS = {"Single-family": "#257de0", "Townhouse": "#f47230", "Two-family": "#00b894",
-               "Multifamily": "#f2a600", "Mixed-use": "#ee7fac", "Not known yet": "#9c9c9c"}
+# Colors from the DLBA logo (blue, green) and the City of Detroit brand (teals, charcoal)
+DLBA_BLUE, DLBA_GREEN = "#1e9bd7", "#7ab833"
+DETROIT_TEAL, DETROIT_MINT, CHARCOAL = "#0b5d52", "#a8dcc6", "#2e3134"
+TYPE_COLORS = {"Single-family": DLBA_BLUE, "Townhouse": DLBA_GREEN, "Two-family": "#9b4fb0",
+               "Multifamily": DETROIT_TEAL, "Mixed-use": DETROIT_MINT, "Not known yet": "#b5b8ba"}
+
+# Project scale is ordered, so it goes from mint to dark teal
+SCALE_COLORS = ["#a8dcc6", "#3fb39b", "#13806f", "#0b4a42"]
+TEAL_RAMP = LinearSegmentedColormap.from_list(
+    "detroit_teal", ["#eef8f4", "#a8dcc6", "#3fb39b", "#13806f", "#0b5d52", "#062b26"])
+
+# Noto Sans JP from assets/fonts (same design as Noto Sans CJK JP); default font if missing
+for path in (ROOT / "assets" / "fonts").glob("*.otf"):
+    font_manager.fontManager.addfont(str(path))
 
 plt.rcParams.update({"axes.spines.top": False, "axes.spines.right": False,
                      "axes.grid": True, "grid.color": "#e5e5e5", "axes.axisbelow": True,
-                     "font.size": 10})
+                     "font.family": ["Noto Sans JP", "DejaVu Sans"], "font.size": 10, "axes.titleweight": "bold",
+                     "text.color": CHARCOAL, "axes.labelcolor": CHARCOAL, "axes.edgecolor": CHARCOAL,
+                     "xtick.color": CHARCOAL, "ytick.color": CHARCOAL})
 
 def save_chart(fig, name):
     fig.tight_layout()
@@ -148,8 +159,8 @@ def a2_where(dev):
     districts.to_csv(TABLES / "a2_districts.csv", index=False)
 
     fig, ax = plt.subplots(figsize=(8, 6))
-    ax.barh(hoods["neighborhood"], hoods["sites"], color=BLUE, label="All sites")
-    ax.barh(hoods["neighborhood"], hoods["dlba_sites"], color=ORANGE, label="DLBA-sourced")
+    ax.barh(hoods["neighborhood"], hoods["sites"], color=DLBA_BLUE, label="All sites")
+    ax.barh(hoods["neighborhood"], hoods["dlba_sites"], color=DETROIT_TEAL, label="DLBA-sourced")
     ax.invert_yaxis()
     ax.set_title("Top 15 neighborhoods by new-construction sites")
     ax.set_xlabel("Sites")
@@ -180,11 +191,12 @@ def a3_velocity(dev, infill):
         top.bar(per_year.index, per_year[label], bottom=bar_base, color=color,
                 label=label, edgecolor="white", linewidth=1)
         bar_base += per_year[label].to_numpy()
-    top.set_title("New-construction residential permits per year, by project size")
+    top.set_title("New-construction residential permits per year, by project size", pad=30)
     top.set_ylabel("Permits")
-    top.legend(frameon=False, ncol=5, loc="upper left")
+    # Legend in one row between the title and the bars
+    top.legend(frameon=False, ncol=5, loc="lower center", bbox_to_anchor=(0.5, 1.0))
 
-    bottom.bar(table.index, table["dlba_lots_sold"], color=ORANGE)
+    bottom.bar(table.index, table["dlba_lots_sold"], color=DETROIT_TEAL)
     bottom.set_title("DLBA lots sold for new construction per year")
     bottom.set_ylabel("Lots")
     bottom.set_xticks(table.index, [f"{y}\n(to date)" if y == 2026 else str(y) for y in table.index])
@@ -225,13 +237,13 @@ def a4_who(dev, developers):
 
     # Cross-tab heat map: rows = project size, columns = developer size
     fig, ax = plt.subplots(figsize=(10, 4.5))
-    image = ax.imshow(sites.to_numpy(), cmap="Blues")
+    image = ax.imshow(sites.to_numpy(), cmap=TEAL_RAMP)
     ax.set_xticks(range(len(firm_order)), [c.replace(" ", "\n", 1) for c in firm_order], fontsize=9)
     ax.set_yticks(range(len(SCALE_LABELS)), SCALE_LABELS)
     ax.grid(False)
     for (i, j), value in np.ndenumerate(sites.to_numpy()):
         ax.text(j, i, value, ha="center", va="center",
-                color="white" if value > sites.to_numpy().max() / 2 else "#191919")
+                color="white" if value > sites.to_numpy().max() / 2 else CHARCOAL)
     ax.set_title("Sites by project size (rows) and developer size (columns)")
     ax.set_xlabel("Developer size (number of projects)")
     ax.set_ylabel("Project size")

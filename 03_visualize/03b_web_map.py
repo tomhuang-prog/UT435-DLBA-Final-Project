@@ -31,16 +31,26 @@ ROOT = Path(__file__).resolve().parents[1]
 FINAL = ROOT / "data" / "final"
 DOCS = ROOT / "docs"
 
-# Same colors as the static maps
-STATUS_COLORS = {"Completed": "#257de0", "Permitted": "#f47230", "Pipeline": "#00b894"}
+# Colors from the DLBA logo (blue, green) and the City of Detroit brand (teal, charcoal),
+# same as the static maps
+DLBA_BLUE, DLBA_GREEN = "#1e9bd7", "#7ab833"
+DETROIT_TEAL, CHARCOAL = "#0b5d52", "#2e3134"
+STATUS_COLORS = {"Completed": DETROIT_TEAL, "Permitted": DLBA_BLUE, "Pipeline": DLBA_GREEN}
 STATUS_TEXT = {"Completed": "Completed (built)",
                "Permitted": "Permitted (new-construction permit)",
                "Pipeline": "Pipeline (DLBA lot sold, no permit yet)"}
 
-TITLE_HTML = """
+# Noto Sans JP from Google Fonts (same design as Noto Sans CJK JP) for all map text
+FONT = "'Noto Sans CJK JP', 'Noto Sans JP', sans-serif"
+FONT_HTML = f"""
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;700&display=swap" rel="stylesheet">
+<style>.leaflet-container, .leaflet-control-layers, .leaflet-tooltip {{ font-family: {FONT}; color: {CHARCOAL}; }}</style>
+"""
+
+TITLE_HTML = f"""
 <div style="position: fixed; top: 12px; left: 60px; z-index: 9999; background: white;
             padding: 10px 14px; border-radius: 6px; box-shadow: 0 1px 4px rgba(0,0,0,.3);
-            font-family: sans-serif; max-width: 380px;">
+            border-top: 4px solid {DLBA_BLUE}; font-family: {FONT}; color: {CHARCOAL}; max-width: 380px;">
   <div style="font-size: 16px; font-weight: bold;">Who is building new housing in Detroit?</div>
   <div style="font-size: 12px; color: #555;">New residential construction, 2019–2026: city building
   permits, DLBA land sales and DLBA's completed homes. Click a dot for its developer.</div>
@@ -55,7 +65,7 @@ def legend_html(counts):
     return f"""
 <div style="position: fixed; bottom: 24px; left: 12px; z-index: 9999; background: white;
             padding: 8px 12px; border-radius: 6px; box-shadow: 0 1px 4px rgba(0,0,0,.3);
-            font-family: sans-serif; font-size: 12px; line-height: 1.7;">
+            font-family: {FONT}; color: {CHARCOAL}; font-size: 12px; line-height: 1.7;">
   <b>Status</b>{rows}
   <div style="color:#555;">Larger dot = more housing units</div>
   <div style="color:#555;">Private owners shown as "Individual owner"</div>
@@ -86,7 +96,7 @@ def popup_html(row):
     if pd.notna(row["project_name"]):
         fields = {"Project": row["project_name"], **fields}
     lines = "".join(f"<b>{key}:</b> {escape(str(value))}<br>" for key, value in fields.items())
-    return folium.Popup(f'<div style="font-family:sans-serif; font-size:12px;">{lines}</div>', max_width=320)
+    return folium.Popup(f'<div style="font-family:{FONT}; font-size:12px;">{lines}</div>', max_width=320)
 
 # --------------------------------------------------------------------------
 # 3. Build the map: title, layers, legend, layer control
@@ -99,11 +109,12 @@ def build_map(dev, city):
         tiles="https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}",
         attr="Basemap: Esri, HERE, Garmin, OpenStreetMap contributors", name="Light gray basemap",
         max_zoom=16, control=False).add_to(m)
+    m.get_root().header.add_child(folium.Element(FONT_HTML))
     m.get_root().html.add_child(folium.Element(TITLE_HTML))
 
     # City boundary, outline only
     folium.GeoJson(city, name="Detroit city boundary",
-                   style_function=lambda _: {"color": "#191919", "weight": 1.5, "fill": False}).add_to(m)
+                   style_function=lambda _: {"color": CHARCOAL, "weight": 1.5, "fill": False}).add_to(m)
 
     # Heat map weighted by housing units (unknown units count as 1)
     heat = folium.FeatureGroup(name="Heat map: where new units cluster", show=False)
@@ -129,7 +140,7 @@ def build_map(dev, city):
     dlba = folium.FeatureGroup(name="Highlight DLBA-sourced sites", show=False)
     for _, row in dev[dev["is_dlba"]].iterrows():
         folium.CircleMarker(location=[row["latitude"], row["longitude"]], radius=7,
-                            color="#191919", weight=2, fill=False).add_to(dlba)
+                            color=CHARCOAL, weight=2, fill=False).add_to(dlba)
     dlba.add_to(m)
 
     m.get_root().html.add_child(folium.Element(legend_html(dev["status"].value_counts())))
