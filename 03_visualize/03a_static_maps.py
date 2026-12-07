@@ -5,7 +5,8 @@ import matplotlib.pyplot as plt
 import numpy as np
 import pygris
 from matplotlib import font_manager
-from matplotlib.colors import LinearSegmentedColormap
+from matplotlib.colors import LinearSegmentedColormap, LogNorm
+from matplotlib.ticker import ScalarFormatter
 from matplotlib_scalebar.scalebar import ScaleBar
 
 """
@@ -88,14 +89,23 @@ def save_map(fig, name):
 # --------------------------------------------------------------------------
 
 def heat_map(dev, city):
-    # Sites with a known unit count; each hexagon sums the units inside it
+    # Sites with a known unit count; each half-mile square sums the units inside it
     sites = dev.dropna(subset=["units"])
     fig, ax = plt.subplots(figsize=(10, 8))
     city.plot(ax=ax, color="#f4f4f4", edgecolor="none")
-    hexes = ax.hexbin(sites.geometry.x, sites.geometry.y, C=sites["units"], reduce_C_function=np.sum,
-                      gridsize=35, cmap=TEAL_RAMP, mincnt=1, bins="log", edgecolors="white", linewidths=0.3)
+
+    # Square grid over the city: 2,640 ft = half a mile in EPSG:2253
+    xmin, ymin, xmax, ymax = city.total_bounds
+    xbins = np.arange(xmin, xmax + 2640, 2640)
+    ybins = np.arange(ymin, ymax + 2640, 2640)
+    *_, squares = ax.hist2d(sites.geometry.x, sites.geometry.y, bins=[xbins, ybins],
+                            weights=sites["units"], cmin=1, cmap=TEAL_RAMP, norm=LogNorm(vmin=1))
+
     city.boundary.plot(ax=ax, color=CHARCOAL, linewidth=0.8)
-    fig.colorbar(hexes, ax=ax, label="New housing units per hexagon (log scale)", shrink=0.6)
+    ax.set_aspect("equal")
+    colorbar = fig.colorbar(squares, ax=ax, label="New housing units per half-mile square (log scale)",
+                            shrink=0.6)
+    colorbar.ax.yaxis.set_major_formatter(ScalarFormatter())
     add_map_furniture(ax, "Where new housing units are being built in Detroit")
     save_map(fig, "map_heat_units.png")
 
